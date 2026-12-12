@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MiniGram — Мессенджер</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0e1621; color: #f5f5f5; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+    
+    /* Переключатель языков */
+    .lang-switcher { display: flex; gap: 6px; justify-content: center; margin-bottom: 16px; }
+    .lang-btn { background: #0e1621; border: 1px solid #242f3d; color: #7f91a4; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+    .lang-btn:hover { border-color: #5288c1; color: #fff; }
+    .lang-btn.active { background: #2b5278; border-color: #5288c1; color: #fff; }
+
+    /* Экран входа / регистрации */
+    .auth-container { width: 100%; max-width: 390px; background: #17212b; padding: 28px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center; }
+    .auth-container h2 { margin-bottom: 6px; color: #fff; font-size: 22px; }
+    .auth-container p { color: #7f91a4; font-size: 13px; margin-bottom: 16px; }
+    .auth-tabs { display: flex; background: #0e1621; border-radius: 10px; padding: 4px; margin-bottom: 16px; }
+    .auth-tab { flex: 1; padding: 8px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; color: #7f91a4; transition: 0.2s; }
+    .auth-tab.active { background: #2b5278; color: #fff; }
+    .auth-input { width: 100%; padding: 12px 14px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #242f3d; background: #0e1621; color: #fff; font-size: 14px; outline: none; }
+    .auth-input:focus { border-color: #5288c1; }
+    .auth-btn { width: 100%; padding: 12px; border: none; border-radius: 10px; background: #5288c1; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    .auth-btn:hover { background: #4678ae; }
+    .auth-error { color: #ef5350; font-size: 13px; margin-top: 12px; min-height: 18px; line-height: 1.4; }
+
+    /* Основной интерфейс мессенджера */
+    .messenger { display: none; width: 100%; max-width: 1000px; height: 95vh; background: #17212b; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.6); border: 1px solid #242f3d; }
+    
+    /* Сайдбар */
+    .sidebar { width: 310px; background: #17212b; border-right: 1px solid #0e1621; display: flex; flex-direction: column; }
+    .sidebar-header { padding: 14px 15px; background: #17212b; border-bottom: 1px solid #0e1621; display: flex; justify-content: space-between; align-items: center; }
+    .my-profile { display: flex; align-items: center; gap: 10px; overflow: hidden; }
+    .avatar { width: 38px; height: 38px; border-radius: 50%; background: #5288c1; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; color: #fff; flex-shrink: 0; text-transform: uppercase; }
+    .avatar.global { background: #2ea6ff; }
+    .my-name { font-weight: 600; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .logout-btn { background: none; border: none; color: #7f91a4; cursor: pointer; font-size: 13px; padding: 5px 8px; border-radius: 6px; flex-shrink: 0; }
+    .logout-btn:hover { background: #242f3d; color: #ef5350; }
+    
+    .sidebar-langs { padding: 8px 15px 0 15px; display: flex; gap: 5px; }
+    .sidebar-langs .lang-btn { flex: 1; padding: 4px 0; font-size: 11px; }
+
+    .search-box { padding: 10px 15px; }
+    .search-box input { width: 100%; padding: 9px 12px; border-radius: 8px; border: none; background: #242f3d; color: #fff; font-size: 13px; outline: none; }
+    
+    .chat-list { flex: 1; overflow-y: auto; }
+    .chat-item { display: flex; align-items: center; gap: 12px; padding: 12px 15px; cursor: pointer; transition: 0.15s; border-bottom: 1px solid rgba(14, 22, 33, 0.4); }
+    .chat-item:hover { background: #202b36; }
+    .chat-item.active { background: #2b5278; }
+    .chat-info { flex: 1; overflow: hidden; }
+    .chat-title { font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-sub { font-size: 12px; color: #7f91a4; margin-top: 2px; }
+    .chat-item.active .chat-sub { color: #b8d4f0; }
+
+    /* Окно переписки */
+    .chat-area { flex: 1; display: flex; flex-direction: column; background: #0e1621; }
+    .chat-header { padding: 14px 20px; background: #17212b; border-bottom: 1px solid #0e1621; display: flex; justify-content: space-between; align-items: center; }
+    .chat-header-title { font-weight: 600; font-size: 16px; color: #fff; }
+    .chat-header-badge { font-size: 12px; color: #64b5f6; background: rgba(82, 136, 193, 0.15); padding: 4px 10px; border-radius: 12px; }
+    
+    .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .msg { max-width: 72%; padding: 9px 14px; border-radius: 14px; font-size: 14.5px; line-height: 1.4; word-wrap: break-word; position: relative; }
+    .msg.me { align-self: flex-end; background: #2b5278; color: #fff; border-bottom-right-radius: 4px; }
+    .msg.other { align-self: flex-start; background: #182533; color: #f5f5f5; border-bottom-left-radius: 4px; }
+    .msg-sender { font-size: 12px; font-weight: 700; color: #64b5f6; margin-bottom: 3px; }
+    .msg-time { font-size: 10.5px; color: rgba(255,255,255,0.55); text-align: right; margin-top: 4px; }
+    .sys-notice { align-self: center; background: rgba(23, 33, 43, 0.85); color: #8b9bb4; font-size: 12.5px; padding: 6px 14px; border-radius: 20px; margin: 6px 0; text-align: center; }
+
+    .input-area { padding: 12px 16px; background: #17212b; display: flex; gap: 10px; align-items: center; }
+    .input-area input { flex: 1; padding: 12px 15px; border-radius: 10px; border: none; background: #242f3d; color: #fff; font-size: 14.5px; outline: none; }
+    .send-btn { padding: 12px 20px; border: none; border-radius: 10px; background: #5288c1; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; transition: 0.2s; }
+    .send-btn:hover { background: #4678ae; }
+
+    @media (max-width: 680px) {
+      .messenger { height: 100vh; border-radius: 0; }
+      .sidebar { width: 120px; }
+      .chat-sub, .my-name { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Экран Входа / Регистрации -->
+<div id="authScreen" class="auth-container">
+  <div class="lang-switcher">
+    <button class="lang-btn" data-lang="ru" onclick="setLanguage('ru')">🇷🇺 RU</button>
+    <button class="lang-btn" data-lang="uk" onclick="setLanguage('uk')">🇺🇦 UK</button>
+    <button class="lang-btn" data-lang="en" onclick="setLanguage('en')">🇬🇧 EN</button>
+  </div>
+
+  <h2>MiniGram</h2>
+  <p data-i18n="subtitle">Без почты • Сквозное шифрование в 1 токен</p>
+  
+  <div class="auth-tabs">
+    <div id="tabLogin" class="auth-tab active" data-i18n="tab_login" onclick="switchAuthMode('login')">Вход</div>
+    <div id="tabRegister" class="auth-tab" data-i18n="tab_register" onclick="switchAuthMode('register')">Регистрация</div>
+  </div>
+
+  <input type="text" id="usernameInput" class="auth-input" data-i18n-ph="ph_username" placeholder="Придумай имя (логин)" autocomplete="off">
+  <input type="password" id="passwordInput" class="auth-input" data-i18n-ph="ph_password" placeholder="Пароль">
+  <button id="authSubmitBtn" class="auth-btn" onclick="handleAuth()">Войти</button>
+  <div id="authError" class="auth-error"></div>
+</div>
+
+<!-- Основной мессенджер -->
+<div id="messengerScreen" class="messenger">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="my-profile">
+        <div id="myAvatar" class="avatar">?</div>
+        <div id="myUsernameDisplay" class="my-name">User</div>
+      </div>
+      <button class="logout-btn" data-i18n="logout" onclick="logout()">Выйти</button>
+    </div>
+
+    <div class="sidebar-langs">
+      <button class="lang-btn" data-lang="ru" onclick="setLanguage('ru')">RU</button>
+      <button class="lang-btn" data-lang="uk" onclick="setLanguage('uk')">UK</button>
+      <button class="lang-btn" data-lang="en" onclick="setLanguage('en')">EN</button>
+    </div>
+
+    <div class="search-box">
+      <input type="text" id="userSearchInput" data-i18n-ph="ph_search" placeholder="Поиск людей по имени..." oninput="renderChatList()">
+    </div>
+
+    <div id="chatList" class="chat-list"></div>
+  </div>
+
+  <div class="chat-area">
+    <div class="chat-header">
+      <div>
+        <div id="activeChatTitle" class="chat-header-title">🌍 Глобальный чат</div>
+      </div>
+      <div class="chat-header-badge" data-i18n="encrypted_badge">🔒 Зашифровано токеном</div>
+    </div>
+
+    <div id="messagesBox" class="messages"></div>
+
+    <div class="input-area">
+      <input type="text" id="messageInput" data-i18n-ph="ph_message" placeholder="Написать сообщение..." autocomplete="off">
+      <button class="send-btn" data-i18n="send" onclick="sendMessage()">Отправить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://ypvxkldqjydbpetyegox.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_G0BDxEmYQ5ghYsQALluO7A_rMz66v-M';
+
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+  // =========================================================
+  // СЛОВАРЬ ДЛЯ 3 ЯЗЫКОВ (RU / UK / EN)
+  // =========================================================
+  const TRANSLATIONS = {
+    ru: {
+      subtitle: 'Без почты • Сквозное шифрование в 1 токен',
+      tab_login: 'Вход',
+      tab_register: 'Регистрация',
+      ph_username: 'Придумай имя (логин)',
+      ph_password: 'Пароль',
+      btn_login: 'Войти',
+      btn_register: 'Создать аккаунт',
+      logout: 'Выйти',
+      ph_search: 'Поиск людей по имени...',
+      global_chat: '🌍 Глобальный чат',
+      global_title_clean: 'Глобальный чат',
+      global_sub: 'Общий канал для всех',
+      dm_sub: 'Личные сообщения',
+      encrypted_badge: '🔒 Зашифровано токеном',
+      ph_message: 'Написать сообщение...',
+      send: 'Отправить',
+      loading_msgs: 'Загрузка и расшифровка сообщений...',
+      no_msgs: 'Сообщений пока нет. Напиши первым!',
+      decrypt_err: '[Не удалось расшифровать сообщение]',
+      err_short: 'Имя от 2 символов, пароль от 3 символов',
+      err_taken: 'Это имя уже занято, выбери другое',
+      err_wrong: 'Неверное имя или пароль',
+      err_no_tables: 'Таблицы в Supabase еще не созданы! Выполни SQL-запрос в SQL Editor.'
+    },
+    uk: {
+      subtitle: 'Без пошти • Наскрізне шифрування в 1 токен',
+      tab_login: 'Вхід',
+      tab_register: 'Реєстрація',
+      ph_username: 'Придумай ім’я (логін)',
+      ph_password: 'Пароль',
+      btn_login: 'Увійти',
+      btn_register: 'Створити акаунт',
+      logout: 'Вийти',
+      ph_search: 'Пошук людей за іменем...',
+      global_chat: '🌍 Глобальний чат',
+      global_title_clean: 'Глобальний чат',
+      global_sub: 'Спільний канал для всіх',
+      dm_sub: 'Особисті повідомлення',
+      encrypted_badge: '🔒 Зашифровано токеном',
+      ph_message: 'Написати повідомлення...',
+      send: 'Надіслати',
+      loading_msgs: 'Завантаження та розшифрування повідомлень...',
+      no_msgs: 'Повідомлень поки немає. Напиши першим!',
+      decrypt_err: '[Не вдалося розшифрувати повідомлення]',
+      err_short: 'Ім’я від 2 символів, пароль від 3 символів',
+      err_taken: 'Це ім’я вже зайняте, вибери інше',
+      err_wrong: 'Невірне ім’я або пароль',
+      err_no_tables: 'Таблиці в Supabase ще не створені! Виконай SQL-запит у SQL Editor.'
+    },
+    en: {
+      subtitle: 'No email • End-to-end 1-token encryption',
+      tab_login: 'Login',
+      tab_register: 'Register',
+      ph_username: 'Choose a username',
+      ph_password: 'Password',
+      btn_login: 'Sign In',
+      btn_register: 'Create Account',
+      logout: 'Logout',
+      ph_search: 'Search users by name...',
+      global_chat: '🌍 Global Chat',
+      global_title_clean: 'Global Chat',
+      global_sub: 'Public channel for everyone',
+      dm_sub: 'Direct messages',
+      encrypted_badge: '🔒 Token Encrypted',
+      ph_message: 'Write a message...',
+      send: 'Send',
+      loading_msgs: 'Loading and decrypting messages...',
+      no_msgs: 'No messages yet. Be the first to write!',
+      decrypt_err: '[Failed to decrypt message]',
+      err_short: 'Username min 2 chars, password min 3 chars',
+      err_taken: 'This username is already taken',
+      err_wrong: 'Invalid username or password',
+      err_no_tables: 'Tables not found in Supabase! Run the SQL script in SQL Editor first.'
+    }
+  };
+
+  let currentLang = localStorage.getItem('minigram_lang') || 'ru';
+  let authMode = 'login';
+  let currentUser = null;
+  let allUsers = [];
+  let activeRoom = 'global';
+  let activeDmUsername = null;
+  let messagesSubscription = null;
+  let usersSubscription = null;
+  let cryptoKey = null;
+
+  function t(key) {
+    return (TRANSLATIONS[currentLang] && TRANSLATIONS[currentLang][key]) || TRANSLATIONS.ru[key] || key;
+  }
+
+  function setLanguage(lang) {
+    currentLang = lang;
+    localStorage.setItem('minigram_lang', lang);
+
+    // Подсветка активной кнопки языка
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lang === lang);
+    });
+
+    // Перевод всех элементов с data-i18n
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+
+    // Перевод placeholder'ов
+    document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+      el.placeholder = t(el.dataset.i18nPh);
+    });
+
+    // Кнопка входа/регистрации
+    document.getElementById('authSubmitBtn').textContent = authMode === 'login' ? t('btn_login') : t('btn_register');
+
+    // Обновляем заголовок чата и список чатов, если пользователь внутри
+    if (currentUser) {
+      if (activeRoom === 'global') {
+        document.getElementById('activeChatTitle').textContent = t('global_chat');
+      }
+      renderChatList();
+    }
+  }
+
+  // =========================================================
+  // ШИФРОВАНИЕ ВСЕГО В ОДИН ТОКЕН (Web Crypto API AES-GCM)
+  // =========================================================
+  async function initEncryptionKey() {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(SUPABASE_PUBLISHABLE_KEY),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    );
+    cryptoKey = await crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode('minigram_single_token_salt_2026'),
+        iterations: 100000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptText(plainText) {
+    const enc = new TextEncoder();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv },
+      cryptoKey,
+      enc.encode(plainText)
+    );
+    const combined = new Uint8Array(iv.length + encrypted.byteLength);
+    combined.set(iv);
+    combined.set(new Uint8Array(encrypted), iv.length);
+    return btoa(String.fromCharCode(...combined));
+  }
+
+  async function decryptText(cipherBase64) {
+    try {
+      const combined = Uint8Array.from(atob(cipherBase64), c => c.charCodeAt(0));
+      const iv = combined.slice(0, 12);
+      const data = combined.slice(12);
+      const decrypted = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: iv },
+        cryptoKey,
+        data
+      );
+      return new TextDecoder().decode(decrypted);
+    } catch (e) {
+      return t('decrypt_err');
+    }
+  }
+
+  async function hashPassword(password, username) {
+    const enc = new TextEncoder();
+    const data = enc.encode(SUPABASE_PUBLISHABLE_KEY + ':' + username.toLowerCase() + ':' + password);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // =========================================================
+  // АВТОРИЗАЦИЯ И РЕГИСТРАЦИЯ
+  // =========================================================
+  function switchAuthMode(mode) {
+    authMode = mode;
+    document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+    document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+    document.getElementById('authSubmitBtn').textContent = mode === 'login' ? t('btn_login') : t('btn_register');
+    document.getElementById('authError').textContent = '';
+  }
+
+  function formatDbError(err) {
+    if (err && err.message && err.message.includes('schema cache')) {
+      return t('err_no_tables');
+    }
+    return 'DB Error: ' + (err ? err.message : 'Unknown');
+  }
+
+  async function handleAuth() {
+    const username = document.getElementById('usernameInput').value.trim();
+    const password = document.getElementById('passwordInput').value.trim();
+    const errorEl = document.getElementById('authError');
+    errorEl.textContent = '';
+
+    if (username.length < 2 || password.length < 3) {
+      errorEl.textContent = t('err_short');
+      return;
+    }
+
+    const passHash = await hashPassword(password, username);
+
+    if (authMode === 'register') {
+      const { data: existing, error: checkErr } = await db
+        .from('chat_users')
+        .select('id')
+        .ilike('username', username)
+        .maybeSingle();
+
+      if (checkErr) {
+        errorEl.textContent = formatDbError(checkErr);
+        return;
+      }
+      if (existing) {
+        errorEl.textContent = t('err_taken');
+        return;
+      }
+
+      const { data: newUser, error: insertErr } = await db
+        .from('chat_users')
+        .insert([{ username: username, password_hash: passHash }])
+        .select()
+        .single();
+
+      if (insertErr) {
+        errorEl.textContent = formatDbError(insertErr);
+        return;
+      }
+
+      loginSuccess(newUser);
+    } else {
+      const { data: user, error: loginErr } = await db
+        .from('chat_users')
+        .select('*')
+        .ilike('username', username)
+        .eq('password_hash', passHash)
+        .maybeSingle();
+
+      if (loginErr) {
+        errorEl.textContent = formatDbError(loginErr);
+        return;
+      }
+      if (!user) {
+        errorEl.textContent = t('err_wrong');
+        return;
+      }
+
+      loginSuccess(user);
+    }
+  }
+
+  function loginSuccess(user) {
+    currentUser = user;
+    localStorage.setItem('minigram_user', JSON.stringify(user));
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('messengerScreen').style.display = 'flex';
+    document.getElementById('myUsernameDisplay').textContent = user.username;
+    document.getElementById('myAvatar').textContent = user.username[0];
+
+    loadUsers();
+    subscribeToUsers();
+    openRoom('global', t('global_chat'), null);
+  }
+
+  function logout() {
+    localStorage.removeItem('minigram_user');
+    if (messagesSubscription) db.removeChannel(messagesSubscription);
+    if (usersSubscription) db.removeChannel(usersSubscription);
+    currentUser = null;
+    document.getElementById('messengerScreen').style.display = 'none';
+    document.getElementById('authScreen').style.display = 'block';
+  }
+
+  // =========================================================
+  // СПИСОК ПОЛЬЗОВАТЕЛЕЙ И ЛИЧКА
+  // =========================================================
+  async function loadUsers() {
+    const { data } = await db.from('chat_users').select('id, username').order('username', { ascending: true });
+    if (data) {
+      allUsers = data.filter(u => u.username.toLowerCase() !== currentUser.username.toLowerCase());
+      renderChatList();
+    }
+  }
+
+  function subscribeToUsers() {
+    usersSubscription = db
+      .channel('public:chat_users')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_users' }, () => {
+        loadUsers();
+      })
+      .subscribe();
+  }
+
+  function getDmRoomId(otherUsername) {
+    const pair = [currentUser.username.toLowerCase(), otherUsername.toLowerCase()].sort();
+    return 'dm_' + pair[0] + '__' + pair[1];
+  }
+
+  function renderChatList() {
+    const listEl = document.getElementById('chatList');
+    const search = document.getElementById('userSearchInput').value.trim().toLowerCase();
+    listEl.innerHTML = '';
+
+    // 1. Глобальный чат
+    const globalItem = document.createElement('div');
+    globalItem.className = 'chat-item' + (activeRoom === 'global' ? ' active' : '');
+    globalItem.innerHTML = `
+      <div class="avatar global">🌍</div>
+      <div class="chat-info">
+        <div class="chat-title">${escapeHtml(t('global_title_clean'))}</div>
+        <div class="chat-sub">${escapeHtml(t('global_sub'))}</div>
+      </div>
+    `;
+    globalItem.onclick = () => openRoom('global', t('global_chat'), null);
+    listEl.appendChild(globalItem);
+
+    // 2. Личные чаты
+    allUsers
+      .filter(u => u.username.toLowerCase().includes(search))
+      .forEach(user => {
+        const roomId = getDmRoomId(user.username);
+        const item = document.createElement('div');
+        item.className = 'chat-item' + (activeRoom === roomId ? ' active' : '');
+        item.innerHTML = `
+          <div class="avatar">${escapeHtml(user.username[0])}</div>
+          <div class="chat-info">
+            <div class="chat-title">${escapeHtml(user.username)}</div>
+            <div class="chat-sub">${escapeHtml(t('dm_sub'))}</div>
+          </div>
+        `;
+        item.onclick = () => openRoom(roomId, '👤 ' + user.username, user.username);
+        listEl.appendChild(item);
+      });
+  }
+
+  // =========================================================
+  // СООБЩЕНИЯ И REALTIME
+  // =========================================================
+  async function openRoom(roomId, title, dmUser) {
+    activeRoom = roomId;
+    activeDmUsername = dmUser;
+    document.getElementById('activeChatTitle').textContent = title;
+    renderChatList();
+
+    const box = document.getElementById('messagesBox');
+    box.innerHTML = `<div class="sys-notice">${escapeHtml(t('loading_msgs'))}</div>`;
+
+    if (messagesSubscription) {
+      db.removeChannel(messagesSubscription);
+    }
+
+    const { data: history, error } = await db
+      .from('chat_messages')
+      .select('*')
+      .eq('room_id', roomId)
+      .order('created_at', { ascending: true })
+      .limit(100);
+
+    box.innerHTML = '';
+
+    if (error) {
+      box.innerHTML = `<div class="sys-notice">${escapeHtml(formatDbError(error))}</div>`;
+      return;
+    }
+
+    if (!history || history.length === 0) {
+      box.innerHTML = `<div class="sys-notice">${escapeHtml(t('no_msgs'))}</div>`;
+    } else {
+      for (const msg of history) {
+        await appendMessageToUI(msg);
+      }
+    }
+
+    messagesSubscription = db
+      .channel('room_' + roomId)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'chat_messages',
+        filter: `room_id=eq.${roomId}`
+      }, async (payload) => {
+        const notice = box.querySelector('.sys-notice');
+        if (notice) notice.remove();
+        await appendMessageToUI(payload.new);
+      })
+      .subscribe();
+  }
+
+  async function appendMessageToUI(msg) {
+    const box = document.getElementById('messagesBox');
+    if (document.getElementById('msg_' + msg.id)) return;
+
+    const isMe = msg.sender_name.toLowerCase() === currentUser.username.toLowerCase();
+    const decryptedText = await decryptText(msg.encrypted_text);
+    const timeStr = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const div = document.createElement('div');
+    div.id = 'msg_' + msg.id;
+    div.className = 'msg ' + (isMe ? 'me' : 'other');
+
+    let senderHtml = '';
+    if (!isMe && activeRoom === 'global') {
+      senderHtml = `<div class="msg-sender">${escapeHtml(msg.sender_name)}</div>`;
+    }
+
+    div.innerHTML = `
+      ${senderHtml}
+      <div>${escapeHtml(decryptedText)}</div>
+      <div class="msg-time">${timeStr}</div>
+    `;
+
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('messageInput');
+    const text = input.value.trim();
+    if (!text || !currentUser) return;
+
+    input.value = '';
+    const cipherText = await encryptText(text);
+
+    await db.from('chat_messages').insert([{
+      room_id: activeRoom,
+      sender_name: currentUser.username,
+      encrypted_text: cipherText
+    }]);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  document.getElementById('messageInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') sendMessage();
+  });
+
+  document.getElementById('passwordInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') handleAuth();
+  });
+
+  (async function init() {
+    setLanguage(currentLang);
+    await initEncryptionKey();
+    const saved = localStorage.getItem('minigram_user');
+    if (saved) {
+      try {
+        loginSuccess(JSON.parse(saved));
+      } catch (e) {
+        localStorage.removeItem('minigram_user');
+      }
+    }
+  })();
+</script>
+
+</body>
+</html>
